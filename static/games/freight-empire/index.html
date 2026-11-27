@@ -165,6 +165,8 @@ textarea.inp{width:100%;min-height:90px;background:var(--bg);border:1px solid va
 #start .prevbox{background:#0b151a;border:1px solid var(--line);border-radius:10px;padding:10px}#start canvas#prev{width:100%;height:auto;display:block;border-radius:6px}
 #start .field input{width:100%;box-sizing:border-box}
 @media (max-width:820px){#start .sgrid{grid-template-columns:1fr}#start .scard{padding:14px}#start .opt{flex-wrap:wrap}}
+#start{overflow:auto}#start .tcard{max-height:calc(100% - 4px);overflow:auto}
+@media (max-height:560px){#start{place-items:start center}#start .tcard{padding:14px 18px}#start .signbig{margin-bottom:6px}#start h1{font-size:34px}#start .tag{margin-bottom:10px;font-size:13.5px}.btn.big{padding:8px 12px;font-size:14px}}
 body.inmenu #tools,body.inmenu #mini,body.inmenu #tut,body.inmenu #insp,body.inmenu #hint{display:none!important}
 </style>
 </head>
@@ -351,7 +353,7 @@ const depById=id=>S.depots.find(s=>s.id===id);
 const vehById=id=>S.vehs.find(s=>s.id===id);
 function nearestTown(i){let b=null,bd=1e9;for(const t of S.towns){const d=Math.abs(t.x-TX(i))+Math.abs(t.y-TY(i));if(d<bd){bd=d;b=t}}return [b,bd]}
 function blankFin(){return {inc:0,byc:{},run:0,infra:0,build:0,veh:0,intr:0,sold:0}}
-function news(t,k='info'){if(!S)return;S.news.unshift({d:S.day,t,k});if(S.news.length>60)S.news.length=60;toast(t,k);if(k==='bad')sfx('bad')}
+function news(t,k='info'){if(!S)return;S.news.unshift({d:S.day,t,k});if(S.news.length>60)S.news.length=60;if(k!=='rival')toast(t,k);if(k==='bad')sfx('bad')}
 function toast(t,k){if(ACT)return;const el=document.createElement('div');el.className='toast '+(k||'');el.textContent=t;$('#toasts').appendChild(el);setTimeout(()=>el.remove(),5200);while($('#toasts').children.length>3)$('#toasts').firstChild.remove()}
 
 /* ---------- noise & map generation ---------- */
@@ -480,7 +482,7 @@ function canAfford(c){if(ACT)return ACT.money>=c;if(S.money>=c)return true;toast
 function spend(c,k='build'){if(ACT){ACT.money-=c;ACT.exp=(ACT.exp||0)+c;return}S.money-=c;S.fin.y[k]+=c;if(c>=1000&&(k==='build'||k==='veh'))sfx('build')}
 function buildRoute(p){
   const [cost,n]=routeCost(p);if(!n)return;if(!canAfford(cost))return;spend(cost);
-  for(const i of p)if(!S.road[i]){S.road[i]=ACT?3:1;S.obj[i]='';if(ACT)ACT.roads=(ACT.roads||0)+1;else S.roadsOwned++}
+  for(const i of p)if(!S.road[i]){S.road[i]=ACT?3:1;S.obj[i]='';if(ACT){ACT.roads=(ACT.roads||0)+1;(S.rown||(S.rown={}))[i]=ACT.id}else S.roadsOwned++}
   S.ver++;S.tut.road=true;rerouteAll();toast(`Road built: ${n} tiles for ${eur(cost)}`);
 }
 function placeStation(i){
@@ -489,7 +491,7 @@ function placeStation(i){
   if(cache().stAt.has(i))return toast('There is already a stop here.','bad');
   if(!canAfford(2500))return;spend(2500);
   const [tn,d]=nearestTown(i);const pc=previewCatch(i);let name;
-  if(pc.houses>=3||d<8){const sfx=['',' Square',' North',' South',' East',' West',' Central',' High Street',' Park',' Market'];name=tn.name;let k=0;while(S.stations.some(s=>s.name===name)&&k<sfx.length)name=tn.name+sfx[++k];if(S.stations.some(s=>s.name===name))name=tn.name+' '+S.nid}
+  if(pc.houses>=3||d<8){const sfx=['',' Square',' North',' South',' East',' West',' Central',' High Street',' Park',' Market'];name=tn.name;let k=0;while(S.stations.some(s=>s.name===name)&&k<sfx.length-1)name=tn.name+sfx[++k];if(S.stations.some(s=>s.name===name))name=tn.name+' '+S.nid}
   else{const ind=S.inds.filter(o=>Math.abs(o.x+1-TX(i))<=CR+1&&Math.abs(o.y+1-TY(i))<=CR+1).sort((a,b)=>dist(T(a.x+1,a.y+1),i)-dist(T(b.x+1,b.y+1),i))[0];const base=ind?ind.name:`${tn.name} Junction`;name=base;let k=2;while(S.stations.some(s=>s.name===name))name=`${base} ${k++}`}
   const st={id:S.nid++,name,type:'road',i,cg:{},rt:{},lp:{},ls:{},seen:{}};if(ACT)st.own=ACT.id;S.stations.push(st);S.ver++;S.tut.stops=(S.tut.stops||0)+1;
   toast(`Stop built: ${name}`);select('st',st.id);
@@ -503,9 +505,9 @@ function placeDepot(i){
 }
 function demolish(i){
   const C=cache();const st=C.stAt.get(i);
-  if(st&&st.own)return toast(`${st.name} belongs to ${ownName(st.own)}.`,'bad');
-  if(S.obj[i]==='D'){const d0=depById(S.oid[i]);if(d0&&d0.own)return toast(`That depot belongs to ${ownName(d0.own)}.`,'bad')}
-  if(S.road[i]===3)return toast('This road belongs to a rival company.','bad');
+  if(st&&st.own)return toast(`${st.name} belongs to ${ownName(st.own).replace(/\.$/,'')}.`,'bad');
+  if(S.obj[i]==='D'){const d0=depById(S.oid[i]);if(d0&&d0.own)return toast(`That depot belongs to ${ownName(d0.own).replace(/\.$/,'')}.`,'bad')}
+  if(S.road[i]===3){const ro=S.rown&&S.rown[i];return toast(ro?`This road belongs to ${ownName(ro).replace(/\.$/,'')}.`:'This road belongs to a rival company.','bad')}
   if(st&&st.type==='rail'&&st.tiles&&st.tiles.length>1){if(S.vehs.some(v=>v.mode==='rail'&&v.ti===i))return toast('A train is standing at this platform.','bad');st.tiles=st.tiles.filter(t=>t!==i);if(st.i===i)st.i=st.tiles[0];S.ver++;return toast('Platform removed.')}
   if(st&&!(S.obj[i]==='I'&&st.fixed)){
     if(st.fixed)return toast("The loading platform belongs to the industry.",'bad');
@@ -560,7 +562,7 @@ function depart(v){if(v.adv)v.oi=(v.oi+1)%Math.max(1,v.orders.length);v.adv=true
 function arrive(v){
   if(v.mode==='rail'){releaseBehind(v,v.path.length-Math.ceil(((v.wag||1)+1)*.5));v.hold=false}
   if(v.mode!=='air')v.ti=v.path[v.path.length-1];
-  if(v.tgt==='dep'){v.serv=S.day;spend(250,'run');v.state='load';v.wait=1;v.adv=false;return}
+  if(v.tgt==='dep'){v.serv=S.day;const oc=v.own?coById(v.own):null;if(oc)asCo(oc,()=>spend(250,'run'));else spend(250,'run');v.state='load';v.wait=1;v.adv=false;return}
   const o=v.orders[v.oi];const st=o&&stById(o.s);if(!st){v.state='load';v.wait=1;return}
   if(v.mode==='air'){v.ti=st.i;v.serv=S.day}else if(v.mode==='ship')v.serv=S.day;
   if(v.mode!=='road')v.at=st.id;
@@ -999,7 +1001,7 @@ function drawAutoSignal(t,n){const z=UI.cam.z;const hx=TX(n)-TX(t),hy=TY(n)-TY(t
   const red=tileReserved(n);g.strokeStyle='#2b2f33';g.lineWidth=Math.max(1,1.4*z);g.beginPath();g.moveTo(b[0],b[1]);g.lineTo(tp[0],tp[1]);g.stroke();g.fillStyle='#1d2124';g.fillRect(tp[0]-1.8*z,tp[1]-2.4*z,3.6*z,5*z);
   g.fillStyle=red?'#ff4a3a':'#4dff7a';g.beginPath();g.arc(tp[0],tp[1],1.3*z+.3,0,7);g.fill()}
 function onGrid(t,x,y){const dx=x-t.x,dy=y-t.y;return ((dx%3)+3)%3===0||((dy%3)+3)%3===0}
-function townBuildTick(){for(const t of S.towns)for(const h of t.houses){if(!(h.build>0))continue;h.build--;if(h.build<=0){const nk=h.next||h.kind||'cottage';makeBuilding(t,h,nk);h.next=null;h.bt=0;if(R()<.3)UI.floats.push({i:h.i,t:'▲ '+(BKN[nk]||'New building'),life:2.2})}}}
+function townBuildTick(){for(const t of S.towns)for(const h of t.houses){if(!(h.build>0))continue;h.build--;if(h.build<=0){const nk=h.next||h.kind||'cottage';makeBuilding(t,h,nk);h.next=null;h.bt=0;if(R()<.3&&UI.cam.z>.75)UI.floats.push({i:h.i,t:'▲ '+(BKN[nk]||'New building'),life:2.2})}}}
 function pick0(a,i){return a[(hash(i*7)*a.length)|0]}
 function drawStatue(x,y){const z=UI.cam.z;flat(x+.15,y+.15,.7,.7,'#cfc6ad');box(x+.36,y+.36,.28,.28,7,'#e8e1cf','flat','#d8d0bc');cyl(x+.5,y+.5,.06,9,'#6f5a3a',7);
   const hd=up(P(x+.5,y+.5),18);g.fillStyle='#7a6440';g.beginPath();g.arc(hd[0],hd[1],2.4*z,0,7);g.fill();
@@ -1083,9 +1085,9 @@ function makeRival(k){const used=(S.cos||[]).map(c=>c.col).concat([S.col]);const
   while(S.cos.some(c=>c.name===co.name))co.name=rivalName();return co}
 function newestModel(cls,sz){const y=yearOf(S.day);return MODELS.filter(m=>m.cls===cls&&m.y<=y&&(!sz||m.sz===sz||!m.sz)).sort((a,b)=>b.y-a.y)[0]}
 function roadClassFor(c){if(c==='pax')return 'bus';if(c==='mail')return 'mail';return Object.keys(VC).find(k=>(VC[k].mode||'road')==='road'&&k!=='bus'&&k!=='mail'&&VC[k].cg.includes(c))}
-function aiStopSite(t,need){const C=cache();let best=-1,bs=-1;for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=t.x+dx,y=t.y+dy;if(!inM(x,y))continue;const i=T(x,y);if(!S.road[i]||S.rail[i]||C.stAt.has(i))continue;
+function aiStopSite(t,need){const C=cache();let best=-1,bs=-1;for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=t.x+dx,y=t.y+dy;if(!inM(x,y))continue;const i=T(x,y);if(!S.road[i]||S.road[i]===1||S.rail[i]||C.stAt.has(i))continue;
   if(S.stations.some(s=>!s.fixed&&s.type==='road'&&dist(s.i,i)<3))continue;const pc=previewCatch(i);if(need&&!pc.acc.has(need))continue;const sc=pc.houses-Math.abs(dx)-Math.abs(dy);if(sc>bs){bs=sc;best=i}}return bs>=3?best:-1}
-function aiIndSite(o,c,acc){const cand=[];for(let dy=-2;dy<=4;dy++)for(let dx=-2;dx<=4;dx++){if(dx>=0&&dx<=2&&dy>=0&&dy<=2)continue;const x=o.x+dx,y=o.y+dy;if(!inM(x,y))continue;const i=T(x,y);if(cache().stAt.has(i)||S.rail[i])continue;if(!(S.road[i]||freeLand(i)))continue;const pc=previewCatch(i);if(acc?!pc.acc.has(c):!pc.sup.has(c))continue;cand.push([S.road[i]?0:1,i])}
+function aiIndSite(o,c,acc){const cand=[];for(let dy=-2;dy<=4;dy++)for(let dx=-2;dx<=4;dx++){if(dx>=0&&dx<=2&&dy>=0&&dy<=2)continue;const x=o.x+dx,y=o.y+dy;if(!inM(x,y))continue;const i=T(x,y);if(cache().stAt.has(i)||S.rail[i]||S.road[i]===1)continue;if(!(S.road[i]||freeLand(i)))continue;const pc=previewCatch(i);if(acc?!pc.acc.has(c):!pc.sup.has(c))continue;cand.push([S.road[i]?0:1,i])}
   cand.sort((a,b)=>a[0]-b[0]);return cand.length?cand[0][1]:-1}
 function aiDepotSite(path){for(const i of path){const x=TX(i),y=TY(i);for(const [dx,dy] of N4){if(!inM(x+dx,y+dy))continue;const j=T(x+dx,y+dy);if(freeLand(j)&&S.road[i])return j}}return -1}
 function aiBuy(co,dep,mid,cg,orders){const v=asCo(co,()=>buyVehicle(dep,mid,cg));if(!v)return null;v.orders=orders.map(o=>({...o}));asCo(co,()=>startVeh(v));return v}
@@ -1148,6 +1150,7 @@ function aiManage(co){
     const wait=(sa.cg[r.cg]||0)+(r.cg==='pax'?(sb.cg.pax||0):0);const max=r.kind==='air'?3:5;
     if(vs.length<max&&wait>cap*1.6&&co.money>80000){const m=r.kind==='air'?newestModel('plane','S'):newestModel(r.cls);const dep=r.kind==='air'?sa:depById(r.dep);if(m&&dep&&co.money>m.price+70000)aiBuy(co,dep,m.id,r.cg,r.orders)}
     if(!vs.length&&S.day-r.made>200&&co.money>40000){const m=r.kind==='air'?newestModel('plane','S'):newestModel(r.cls);const dep=r.kind==='air'?sa:depById(r.dep);if(m&&dep)aiBuy(co,dep,m.id,r.cg,r.orders)}}
+  for(const st of S.stations.filter(x=>x.own===co.id)){if(S.vehs.some(v=>v.own===co.id&&v.orders.some(o=>o.s===st.id))){st.idle=0;continue}st.idle=(st.idle||0)+1;if(st.idle>=3)aiDropStation(st)}
   if(co.loan>0&&co.money>co.loan+150000){co.money-=co.loan;co.loan=0}else if(co.loan>0&&co.money>200000){const p=Math.min(co.loan,50000);co.loan-=p;co.money-=p}
 }
 function aiThink(co){
@@ -1158,7 +1161,7 @@ function aiThink(co){
   const y=yearOf(S.day);const nRoutes=co.routes.length;let msg=null;const roll=R();
   const order=roll<.12&&y>=1952&&nRoutes>=3?['air','freight','pax']:roll<.55?['freight','pax']:['pax','freight'];
   for(const k of order){msg=k==='air'?aiAirRoute(co):k==='freight'?aiFreightRoute(co):aiPaxRoute(co);if(msg)break}
-  if(msg){S.ver++;news(`${co.name} ${msg}.`,'info')}
+  if(msg){S.ver++;news(`${co.name} ${msg}.`,'rival')}
 }
 function aiMonth(){
   const d=diffOf();
@@ -1176,9 +1179,10 @@ function aiBankrupt(co){co.bankrupt=true;co.money=0;
   S.vehs=S.vehs.filter(v=>v.own!==co.id);
   for(const st of S.stations.filter(s=>s.own===co.id)){if(st.type==='air'){const [x0,y0,x1,y1]=stBox(st);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){S.obj[T(x,y)]='';S.oid[T(x,y)]=-1}}if(st.type==='dock'){S.obj[st.i]='';S.oid[st.i]=-1}}
   S.stations=S.stations.filter(s=>s.own!==co.id);for(const d of S.depots.filter(d=>d.own===co.id)){S.obj[d.i]='';S.oid[d.i]=-1}S.depots=S.depots.filter(d=>d.own!==co.id);
-  for(let i=0;i<S.road.length;i++)if(S.road[i]===3&&!S.cos.some(c=>!c.bankrupt&&c!==co))S.road[i]=2;
+  const rw=S.rown||{};for(let i=0;i<S.road.length;i++)if(S.road[i]===3&&(rw[i]===co.id||(rw[i]==null&&!S.cos.some(c=>!c.bankrupt&&c!==co)))){S.road[i]=2;delete rw[i]}co.loan=0;co.roads=0;
   S.ver++;news(`${co.name} has gone bankrupt. Its routes are up for grabs.`,'good');
 }
+function aiDropStation(st){if(st.type==='air'){const [x0,y0,x1,y1]=stBox(st);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){S.obj[T(x,y)]='';S.oid[T(x,y)]=-1}}S.stations=S.stations.filter(s=>s!==st);for(const co of S.cos)co.routes=co.routes.filter(r=>r.a!==st.id&&r.b!==st.id);S.ver++}
 function aiDay(){for(const co of (S.cos||[]))if(!co.bankrupt&&S.day>=co.next)aiThink(co)}
 function companiesHTML(){
   const rows=[{own:0,name:S.co,col:S.col||'#17704a',money:S.money,loan:S.loan,inc:S.fin.y.inc,last:S.fin.ly?S.fin.ly.inc:0,me:true}].concat((S.cos||[]).map(c=>({own:c.id,name:c.name,col:c.col,money:c.money,loan:c.loan,inc:c.inc||0,last:c.lastInc||0,bankrupt:c.bankrupt})));
@@ -1186,7 +1190,7 @@ function companiesHTML(){
   rows.sort((a,b)=>(a.bankrupt-b.bankrupt)||b.val-a.val);
   return `<p class="dim" style="margin:0 0 10px;font-size:13px">Companies are ranked by value: cash minus loans, plus vehicles and stations.${S.cfg&&S.cfg.goal==='top'?` Be on top by <b>${S.cfg.endYear}</b> to win.`:S.cfg&&S.cfg.goal==='value'?` First to <b>${eur(S.cfg.target)}</b> wins.`:''}</p>
    <div class="tw"><table class="tbl"><thead><tr><th>#</th><th>Company</th><th class="n">Value</th><th class="n">Income this year</th><th class="n">Last year</th><th class="n">Vehicles</th><th class="n">Stations</th></tr></thead><tbody>${rows.map((r,k)=>`<tr style="${r.me?'background:rgba(244,196,48,.08)':''}"><td>${r.bankrupt?'–':k+1}</td><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.col};margin-right:6px"></span><b>${esc(r.name)}</b>${r.me?' <span class="faint">(you)</span>':''}${r.bankrupt?' <span class="bad">bankrupt</span>':''}</td><td class="n">${eur(r.val)}</td><td class="n">${eur(r.inc)}</td><td class="n">${eur(r.last)}</td><td class="n">${r.nv}</td><td class="n">${r.ns}</td></tr>`).join('')}</tbody></table></div>
-   ${(S.cos||[]).length?'':'<p class="dim">You have no rivals in this game.</p>'}`}
+   ${(S.cos||[]).length?`<div class="sec" style="margin-top:14px"><h3>Rival moves</h3>${S.news.filter(n=>n.k==='rival').slice(0,10).map(n=>`<div style="font-size:13px;padding:3px 0"><span class="dim mono">${fmtD(n.d)}</span> ${esc(n.t)}</div>`).join('')||'<span class="dim">Nothing yet.</span>'}</div>`:'<p class="dim">You have no rivals in this game.</p>'}`}
 function pRivalVeh(v){const m=MD[v.m];const co=coById(v.own);return ph(`${co?esc(co.name):'Rival'} · ${VC[m.cls].n}`,v.name)+`<div class="pb"><div class="kv"><span>Owner</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${ownCol(v.own)}"></span> ${esc(ownName(v.own))}</span><span>Model</span><span>${m.n}</span><span>Cargo</span><span>${CG[v.cg].n}: ${num(v.amt)} / ${v.cap}</span><span>Route</span><span>${v.orders.map(o=>{const s=stById(o.s);return s?esc(s.name):'?'}).join(' → ')}</span></div><p class="dim" style="font-size:12.5px">This vehicle belongs to a rival company. Better service and higher station ratings win you the cargo.</p></div>`}
 function pRivalSt(st){const C=cache();const info=C.st.get(st.id);const wait=Object.keys(st.seen).map(c=>`<span>${cchip(c)}</span><span>${num(st.cg[c]||0)} ${CG[c].u} · rating ${Math.round(st.rt[c]||0)}%</span>`).join('');
   return ph(`Rival ${st.type==='air'?'airport':st.type==='dock'?'dock':'stop'}`,st.name)+`<div class="pb"><div class="kv"><span>Owner</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${ownCol(st.own)}"></span> ${esc(ownName(st.own))}</span></div>
@@ -1234,6 +1238,7 @@ function renderSetup(){const c=UI.setup;
    </div><div class="scol">
     <div class="prevbox"><canvas id="prev" width="440" height="230" aria-label="Map preview"></canvas><div class="row" style="justify-content:space-between;margin-top:8px"><span class="dim" id="previnfo" style="font-size:12.5px"></span><button class="btn sm" data-act="reroll">Another map</button></div></div>
     <div class="sec sumbox"><h3>Summary</h3><div class="kv"><span>Difficulty</span><span>${D.n}</span><span>Rivals</span><span>${c.rivals||'none'}</span><span>Start</span><span>1 January ${c.year}</span><span>Money</span><span>${eur(c.money)} + loans up to ${eur(300000+(c.year-1950)*25000)}</span></div></div>
+    ${load()?'<p class="warn" style="margin:0;font-size:12.5px">Starting a new game replaces your saved game in this browser. Copy your save code first (Game menu) if you want to keep it.</p>':''}
     <button class="btn pri big" data-act="begin" style="width:100%">Found the company</button>
    </div></div></div>`;
   $('#start').hidden=false;
@@ -1957,7 +1962,7 @@ function renderHint(){const h=$('#hint');let t='';
   h.hidden=!t;h.innerHTML=t;document.body.classList.toggle('hinting',!!t)}
 function onTap(i){
   if(i<0||i>=MW*MH)return;const C=cache();
-  if(UI.pickFor!=null){const st=C.stAt.get(i);const v=vehById(UI.pickFor);if(!st||!v)return toast('There is no stop here.','bad');if((st.own||0)!==(v.own||0)&&!st.fixed)return toast(`${st.name} belongs to ${ownName(st.own)}.`,'bad');
+  if(UI.pickFor!=null){const st=C.stAt.get(i);const v=vehById(UI.pickFor);if(!st||!v)return toast('There is no stop here.','bad');if((st.own||0)!==(v.own||0)&&!st.fixed)return toast(`${st.name} belongs to ${ownName(st.own).replace(/\.$/,'')}.`,'bad');
     const mode=v.mode||'road';if(stTarget(st,mode)==null)return toast(mode==='ship'?'Ships can only call at docks and loading platforms.':mode==='air'?'Aircraft can only fly to airports.':mode==='rail'?'Trains can only stop at railway stations.':'Road vehicles need a road right next to this dock, airport or station.','bad');
     if(mode==='air'&&MD[v.m].sz==='L'&&st.sz<4)return toast('Jets need a large airport.','bad');
     v.orders.push({s:st.id,mode:'load'});toast(`Added stop ${st.name} (#${v.orders.length})`);renderInsp(true);return}
@@ -2236,7 +2241,7 @@ function save(){if(!S||!S.started)return;try{localStorage.setItem(SAVE,JSON.stri
 function load(){try{const s=localStorage.getItem(SAVE);if(s){const o=JSON.parse(s);if(o&&o.v===1&&o.started)return o}}catch(e){}return null}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 function resetCam(){UI.cam.z=VW<700?.7:1;const t=S.towns[0];centerOn(t.x+.5,t.y+.5)}
-function afterLoad(){setMapSize(S.mw||80);CACHE={ver:-1};RSC={ver:-1};migrate();TER=null;CHUNKS.clear();resetCam();renderBar();renderTools();renderTut();$('#start').hidden=true}
+function afterLoad(){setMapSize(S.mw||Math.round(Math.sqrt(S.terr.length))||80);CACHE={ver:-1};RSC={ver:-1};migrate();TER=null;CHUNKS.clear();resetCam();renderBar();renderTools();renderTut();$('#start').hidden=true}
 function newGameScreen(){UI.setup=UI.setup||setupDefaults();showSetup()}
 function showGameOver(){openWinRaw('Company closed',`<p>The bank has closed ${esc(S.co)} after six months in the red.</p><div class="row"><button class="btn pri" data-act="restart">New game</button></div>`)}
 function openWinRaw(title,body){const w=$('#win');w.innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="ph"><div style="flex:1"><h2>${title}</h2></div></div><div class="pb">${body}</div></div>`;w.hidden=false}
