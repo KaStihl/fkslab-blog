@@ -62,3 +62,15 @@
   [headers.values]
     Content-Type = "application/manifest+json"
     Cache-Control = "no-cache"
+
+# Freight Empire (installable web app): always revalidate the service worker and manifest.
+[[headers]]
+  for = "/games/freight-empire/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/games/freight-empire/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
